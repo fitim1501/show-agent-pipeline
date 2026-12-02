@@ -2,10 +2,11 @@
 
 ## Repository purpose and layout
 
-This repository collects cases for demonstrating agent workflows. Shared agent guidance and skills live at the repository root; case-specific materials belong under `cases/<case-name>/`.
+This repository is an Agent Kit: a shared home for agent skills, settings, and development workflows across projects. The root holds shared resources; `cases/<case-name>/` holds each case's materials, glossary, and decisions. The current case is `cases/process-panel/`.
 
 - `.agents/skills/`: shared skills; read the relevant `SKILL.md` before applying a skill.
 - `docs/agents/`: shared issue-tracking, triage, and domain-documentation conventions; read the relevant guide when working in that area.
+- `GLOSSARY-MAP.md`: find each case's glossary here.
 - `cases/process-panel/`: the process-panel case; keep its materials and implementation in this directory.
 
 Postman CLI is installed and can be used for API engineering work.
@@ -24,4 +25,4 @@ Use the standard triage labels. See `docs/agents/triage-labels.md`.
 
 ### Domain docs
 
-Use a single-context layout. See `docs/agents/domain.md`.
+Use a separate domain context for each case. See `docs/agents/domain.md`.
