@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import { ApiError } from "./api-types.ts";
 import type { RegisterRoute } from "./api-types.ts";
 import { scan } from "./scan.ts";
+import { registerSuggestions } from "./suggestions.ts";
 
 const port = Number(process.env.PROCESS_PANEL_PORT ?? 4173);
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("Invalid PROCESS_PANEL_PORT.");
@@ -33,6 +34,8 @@ register("source", ({ body, map }) => {
   if (text === undefined) throw new ApiError(404, "This source is unavailable. Scan the repository again.");
   return { text };
 });
+
+registerSuggestions(register);
 
 async function readJson(request: IncomingMessage): Promise<unknown> {
   if (request.headers["content-type"]?.split(";")[0].trim().toLowerCase() !== "application/json") {
