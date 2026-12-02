@@ -3,6 +3,7 @@ import type { FormEvent } from "react";
 import type { Agent, DeclaredLink, InstructionMap, ScanSelection, SourceLocation } from "../shared/map.ts";
 import { post } from "./api.ts";
 import Graph from "./Graph.tsx";
+import TracePanel from "./TracePanel.tsx";
 
 type Filter = "all" | "instruction" | "skill" | "unlinked";
 type OpenSource = SourceLocation & { text?: string; error?: string };
@@ -112,7 +113,7 @@ export default function App() {
           </form>
           {error && <p role="alert" className="scan-error">{error}</p>}
         </section>
-        {map ? (
+        {map ? (<>
           <section className="map-workspace" aria-label="Instruction Map">
             <header className="map-heading">
               <div>
@@ -186,6 +187,8 @@ export default function App() {
               )}
             </div>
           </section>
+          <TracePanel key={map.scanId} map={map} selectNode={selectNode} highlightNodes={highlightNodes} selectedNodeId={selected} />
+        </>
         ) : (
           <section className="empty-map">
             <h2>Instruction Map</h2>
