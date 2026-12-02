@@ -20,11 +20,13 @@ export interface InstructionNode {
   source: SourceLocation;
   hasDeclaredLinks: boolean;
   precedence?: string;
+  commands?: string[];
   scope?: string;
 }
 
 export interface DeclaredLink {
   id: string;
+  kind: "action" | "reference";
   sourceId: string;
   targetId: string;
   source: SourceLocation;

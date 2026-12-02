@@ -14,7 +14,8 @@ test("a saved Codex session links an observed file read to the current map", asy
     await fixture(skill, "---\nname: grilling\n---\n# Interview the user\n");
     await fixture(join(skillDirectory, "domain-modeling", "SKILL.md"), "---\nname: domain-modeling\n---\n");
     await fixture(join(skillDirectory, "grill-with-docs", "SKILL.md"),
-      '---\nname: grill-with-docs\n---\n\nCall the Skill tool twice, for "grilling" and "domain-modeling".');
+      '---\nname: grill-with-docs\n---\n\nCall the Skill tool twice, for "grilling" and "domain-modeling".\n\n[Reference guide](guide.md)');
+    await fixture(join(skillDirectory, "grill-with-docs", "guide.md"), "# Reference guide");
     const record = (type: string, payload: object) => ({ timestamp: "2026-01-01T12:00:00Z", type, payload });
     await fixture(join(historyRoot, "codex", "sessions", "2026", "01", "01", "rollout-sample.jsonl"), jsonl([
       record("session_meta", { id: "codex-trace-sample", cwd: repository }),
@@ -40,7 +41,14 @@ test("a saved Codex session links an observed file read to the current map", asy
     await expect(panel.getByRole("region", { name: "Session evidence" })).toContainText('"call_id":"read-file"');
     await panel.getByRole("button", { name: "Close evidence" }).click();
     await expect(read.getByText("Result at line 4")).toBeVisible();
+    await read.getByRole("button", { name: "Inspect observed transition from line 3 to line 4" }).click();
+    const transition = panel.getByRole("region", { name: "Observed transition evidence" });
+    await expect(transition.getByText('"type":"function_call"', { exact: false })).toBeVisible();
+    await expect(transition.getByText('"type":"function_call_output"', { exact: false })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(transition).toHaveCount(0);
     await expect(panel.getByText("domain-modeling · Insufficient data")).toBeVisible();
+    await expect(panel.getByRole("region", { name: "Declared step evidence" }).getByText(/guide\.md/)).toHaveCount(0);
     const sources = page.getByRole("complementary", { name: "Map search and filters" });
     await sources.getByRole("button", { name: "grilling", exact: true }).click();
     await panel.getByRole("region", { name: "Selected node trace evidence" }).getByRole("button", { name: /File read/ }).click();
@@ -87,6 +95,12 @@ test("a saved Claude Code session distinguishes a read, confirmed activation, an
       "User message", "File read", "Tool result", "Skill activation", "Tool result", "Skill request",
     ]);
     await expect(events.last().getByText("Outcome unknown")).toBeVisible();
+    await expect(events.last().getByRole("button", { name: /Inspect observed transition/ })).toHaveCount(0);
+    await events.filter({ hasText: "Skill activation" }).getByRole("button", { name: /Inspect observed transition/ }).click();
+    const transition = panel.getByRole("region", { name: "Observed transition evidence" });
+    await expect(transition.getByText('"id":"skill-1"', { exact: false })).toBeVisible();
+    await expect(transition.getByText('"tool_use_id":"skill-1"', { exact: false })).toBeVisible();
+    await transition.getByRole("button", { name: "Close evidence" }).click();
     await events.filter({ hasText: "Skill activation" }).getByRole("button", { name: "Result at line 5" }).click();
     await expect(panel.getByRole("region", { name: "Session evidence" })).toContainText('"tool_use_id":"skill-1"');
   } finally {

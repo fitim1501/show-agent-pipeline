@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { InstructionMap } from "../shared/map.ts";
 import type { ExecutionTrace, SessionCatalog, TraceEvidence } from "../shared/trace.ts";
 import { post } from "./api.ts";
+import EvidenceOverlay from "./EvidenceOverlay.tsx";
 
 interface TracePanelProps {
   map: InstructionMap;
@@ -12,14 +13,21 @@ interface TracePanelProps {
 
 const batchSize = 100;
 
+interface OpenTraceEvidence {
+  title: string;
+  records?: TraceEvidence[];
+  error?: string;
+}
+
 export default function TracePanel({ map, selectNode, highlightNodes, selectedNodeId }: TracePanelProps) {
   const [catalog, setCatalog] = useState<SessionCatalog>();
   const [trace, setTrace] = useState<ExecutionTrace>();
-  const [evidence, setEvidence] = useState<TraceEvidence>();
+  const [evidence, setEvidence] = useState<OpenTraceEvidence>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [limit, setLimit] = useState(batchSize);
   const active = useRef(true);
+  const evidenceRequest = useRef(0);
 
   useEffect(() => {
     active.current = true;
@@ -42,21 +50,41 @@ export default function TracePanel({ map, selectNode, highlightNodes, selectedNo
   function openSession(sessionId: string) {
     return request<ExecutionTrace>("trace-open", { sessionId }, (result) => {
       setTrace(result);
-      setEvidence(undefined);
+      closeEvidence();
       setLimit(batchSize);
       highlightNodes([...new Set(result.events.flatMap((event) => event.nodeIds ?? []))]);
     });
   }
 
-  function openEvidence(line: number) {
-    if (trace) return request<TraceEvidence>("trace-evidence", { sessionId: trace.session.id, line }, setEvidence);
+  function closeEvidence() {
+    evidenceRequest.current++;
+    setEvidence(undefined);
+  }
+
+  async function openEvidence(line: number, resultLine?: number) {
+    if (!trace) return;
+    const sessionId = trace.session.id;
+    const requestId = ++evidenceRequest.current;
+    const lines = resultLine === undefined ? [line] : [line, resultLine];
+    const title = resultLine === undefined ? "Session evidence" : "Observed transition evidence";
+    setEvidence({ title });
+    try {
+      const records = await Promise.all(lines.map((line) =>
+        post<TraceEvidence>("trace-evidence", { scanId: map.scanId, sessionId, line })));
+      if (active.current && requestId === evidenceRequest.current) setEvidence({ title, records });
+    } catch (cause) {
+      if (active.current && requestId === evidenceRequest.current) {
+        setEvidence({ title, error: cause instanceof Error ? cause.message : "Session evidence could not be read." });
+      }
+    }
   }
 
   const observedIds = new Set(trace?.events.flatMap((event) => event.nodeIds ?? []));
   const selectedEvents = selectedNodeId ? trace?.events.filter((event) => event.nodeIds?.includes(selectedNodeId)) ?? [] : [];
   const nameOf = (id: string) => map.nodes.find((node) => node.id === id)?.name ?? id;
-  const relatedSources = new Set(map.links.filter((link) => observedIds.has(link.targetId)).map((link) => link.sourceId));
-  const comparedLinks = trace ? map.links.filter((link) =>
+  const declaredActions = map.links.filter((link) => link.kind === "action");
+  const relatedSources = new Set(declaredActions.filter((link) => observedIds.has(link.targetId)).map((link) => link.sourceId));
+  const comparedLinks = trace ? declaredActions.filter((link) =>
     link.sourceId === selectedNodeId || observedIds.has(link.sourceId) || relatedSources.has(link.sourceId)) : [];
 
   return (
@@ -108,8 +136,11 @@ export default function TracePanel({ map, selectNode, highlightNodes, selectedNo
             {event.detail && <div className="trace-event-detail">{event.detail}</div>}
             <div className="trace-event-actions">
               <button className="secondary" disabled={busy} onClick={() => void openEvidence(event.line)}>Open evidence at line {event.line}</button>
-              {[...new Set(event.resultLines)].map((line) => <button key={line} className="secondary" disabled={busy}
-                onClick={() => void openEvidence(line)}>Result at line {line}</button>)}
+              {[...new Set(event.resultLines)].map((line) => <div className="trace-event-actions-pair" key={line}>
+                <button className="secondary" disabled={busy} onClick={() => void openEvidence(line)}>Result at line {line}</button>
+                <button className="secondary" disabled={busy} onClick={() => void openEvidence(event.line, line)}
+                  aria-label={`Inspect observed transition from line ${event.line} to line ${line}`}>Observed transition to line {line}</button>
+              </div>)}
               {event.requestLine && <button className="secondary" disabled={busy} onClick={() => void openEvidence(event.requestLine!)}>
                 Request at line {event.requestLine}
               </button>}
@@ -119,22 +150,20 @@ export default function TracePanel({ map, selectNode, highlightNodes, selectedNo
         </ol> : <p>No supported Observed Events in this session.</p>}
         {limit < trace.events.length && <button className="secondary" onClick={() => setLimit(limit + batchSize)}>Show more events</button>}
       </>}
-      {evidence && <div className="source-overlay">
-        <section className="source-dialog" aria-label="Session evidence" onKeyDown={(event) => {
-          if (event.key === "Escape") setEvidence(undefined);
-        }}>
-          <header>
-            <div><h2>Session evidence</h2><code>{evidence.path}</code></div>
-            <button className="secondary" autoFocus onClick={() => setEvidence(undefined)}>Close evidence</button>
-          </header>
-          <div className="code-viewport">
-            <div className="code-line is-current"><span aria-hidden="true">{evidence.line}</span>
-              <code>{evidence.record}</code><strong>Line {evidence.line}</strong>
+      {evidence && <EvidenceOverlay title={evidence.title} path={evidence.records?.[0]?.path}
+        closeLabel="Close evidence" onClose={closeEvidence}>
+        {evidence.error && <p role="alert">{evidence.error}</p>}
+        {!evidence.records && !evidence.error && <p role="status">Opening evidence…</p>}
+        {evidence.records?.map((record, index, records) => (
+          <section key={record.line} aria-label={records.length === 1 ? undefined : index === 0 ? "Tool request" : "Tool result"}>
+            {records.length > 1 && <h3>{index === 0 ? "Tool request" : "Tool result"}</h3>}
+            <div className="code-line is-current"><span aria-hidden="true">{record.line}</span>
+              <code>{record.record}</code><strong>Line {record.line}</strong>
             </div>
-            {evidence.truncated && <p>This record is too long to preview in full.</p>}
-          </div>
-        </section>
-      </div>}
+            {record.truncated && <p>This record is too long to preview in full.</p>}
+          </section>
+        ))}
+      </EvidenceOverlay>}
     </section>
   );
 }

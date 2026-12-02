@@ -24,6 +24,7 @@ interface Entry {
   offset: number;
   rank?: number;
   commandName?: string;
+  commandPrefix?: string;
 }
 
 function inside(parent: string, file: string) {
@@ -108,9 +109,12 @@ export async function scan(body: unknown): Promise<ScanResult> {
         issue("Network locations are outside this scan.", path);
         return;
       }
+      if (!direct && !permittedRoots.some((root) => inside(root, path))) {
+        issue("The referenced source is outside the scanned local directories.", path);
+        return;
+      }
       const canonical = await realpath(path);
-      const segments = canonical.split(sep);
-      if (!localPath(canonical) || segments.some((segment) => /^(?:\.git|node_modules)$/i.test(segment)) ||
+      if (!localPath(canonical) || canonical.split(sep).some((segment) => /^(?:\.git|node_modules)$/i.test(segment)) ||
         (!direct && !permittedRoots.some((root) => inside(root, canonical)))) {
         issue("The referenced source is outside the scanned local directories.", path);
         return;
@@ -133,8 +137,15 @@ export async function scan(body: unknown): Promise<ScanResult> {
           issue("The source changed during the scan. Rescan to see its contents.", path);
           return;
         }
-        const text = data.toString("utf8", 0, bytesRead).replace(/^\uFEFF/, "");
-        return { path: canonical, text };
+        const encoding = data[0] === 0xff && data[1] === 0xfe ? "utf-16le" :
+          data[0] === 0xfe && data[1] === 0xff ? "utf-16be" : "utf-8";
+        try {
+          const text = new TextDecoder(encoding, { fatal: true }).decode(data.subarray(0, bytesRead));
+          if (!/[\u0000-\u0008\u000e-\u001f]/.test(text)) return { path: canonical, text };
+        } catch {
+          // A source preview requires valid text.
+        }
+        issue("The source is not supported text.", path);
       } finally {
         await handle.close();
       }
@@ -143,8 +154,8 @@ export async function scan(body: unknown): Promise<ScanResult> {
     }
   }
 
-  async function add(path: string, origin: string, kind: InstructionNode["kind"], options: {
-    optional?: boolean; direct?: boolean; rank?: number; nonEmpty?: boolean; rule?: boolean;
+  async function add(path: string, origin: string | undefined, kind: InstructionNode["kind"], options: {
+    optional?: boolean; direct?: boolean; rank?: number; nonEmpty?: boolean; rule?: boolean; commandPrefix?: string;
   } = {}) {
     const loaded = await loadText(path, !!options.optional, !!options.direct);
     if (!loaded || (options.nonEmpty && !loaded.text.trim())) return;
@@ -175,7 +186,8 @@ export async function scan(body: unknown): Promise<ScanResult> {
         : basename(path),
       kind,
       description: typeof metadata.description === "string" ? metadata.description.trim() : heading?.[1] ?? "",
-      origin,
+      origin: origin ?? (inside(repository, loaded.path) ? "Project reference" :
+        inside(input.agent === "claude-code" ? claudeManaged : "/etc/codex/skills", loaded.path) ? "Managed reference" : "User reference"),
       source: { path: loaded.path, line: kind === "skill" ? skillNameLine || 1 : 1 },
       hasDeclaredLinks: false,
     };
@@ -184,7 +196,7 @@ export async function scan(body: unknown): Promise<ScanResult> {
       node.scope = typeof patterns === "string" && patterns.trim()
         ? `Conditional rule · loads for files matching ${patterns}` : "Conditional rule · path scope could not be determined";
     }
-    const entry = { node, offset, rank: options.rank, commandName: kind === "skill" ? directoryName : undefined };
+    const entry = { node, offset, rank: options.rank, commandName: kind === "skill" ? directoryName : undefined, commandPrefix: options.commandPrefix };
     entries.set(id, entry);
     map.nodes.push(node);
     sources.set(loaded.path, loaded.text);
@@ -205,10 +217,12 @@ export async function scan(body: unknown): Promise<ScanResult> {
   }
 
   async function skills(path: string, origin: string, rank?: number) {
+    const commandPrefix = input.agent === "claude-code" && origin === "Project"
+      ? relative(repository, dirname(dirname(path))).split(sep).join("/") : undefined;
     for (const item of await readDirectory(path, origin === "Project")) {
       if ((!item.isDirectory() && !item.isSymbolicLink()) || item.name.startsWith(".")) continue;
       if (input.agent === "claude-code" && /^(synced|anthropic-skills(?::.*)?)$/i.test(item.name)) continue;
-      await add(join(path, item.name, "SKILL.md"), origin, "skill", { direct: true, rank });
+      await add(join(path, item.name, "SKILL.md"), origin, "skill", { direct: true, rank, commandPrefix });
     }
   }
 
@@ -305,40 +319,47 @@ export async function scan(body: unknown): Promise<ScanResult> {
 
   async function resolvePath(source: Entry, ref: Reference) {
     const target = ref.path!;
-    if (!localPath(target)) return;
     let decoded: string;
     try {
-      decoded = decodeURIComponent(target.split("#")[0]).replace(/[\\/]/g, sep);
+      const path = ref.kind === "import" ? target : decodeURIComponent(target.split("#")[0]);
+      decoded = path.replace(/[\\/]/g, sep);
     } catch {
       issue("Invalid path in a source reference.", source.node.source.path);
       return;
     }
-    if (!/\.md$/i.test(decoded) || !localPath(decoded)) return;
+    if (!decoded) return;
+    if (!localPath(decoded)) {
+      if (ref.kind === "import") issue("Network locations are outside this scan.", target);
+      return;
+    }
     const candidate = decoded.startsWith("~" + sep)
       ? resolve(home, decoded.slice(2)) : resolve(dirname(source.node.source.path), decoded);
     const known = entries.get(referencePaths.get(pathKey(candidate)) ?? pathKey(candidate));
     if (known) return known;
-    const origin = inside(repository, candidate) ? "Project reference" : "User reference";
-    return await add(candidate, origin, basename(candidate).toLowerCase() === "skill.md" ? "skill" : "instruction");
+    return await add(candidate, undefined, basename(candidate).toLowerCase() === "skill.md" ? "skill" : "instruction");
   }
 
   function connect(source: Entry, target: Entry, ref: Reference) {
-    const id = JSON.stringify([source.node.id, target.node.id, ref.line]);
-    if (linkIds.has(id)) return;
-    linkIds.add(id);
+    const id = JSON.stringify([source.node.id, target.node.id, ref.line, ref.order]);
+    const existing = linksById.get(id);
+    if (existing) {
+      if (ref.kind === "action") existing.kind = "action";
+      return;
+    }
     const link: DeclaredLink = {
-      id, sourceId: source.node.id, targetId: target.node.id,
+      id, kind: ref.kind === "action" ? "action" : "reference", sourceId: source.node.id, targetId: target.node.id,
       source: { path: source.node.source.path, line: ref.line }, order: ref.order,
     };
     source.node.hasDeclaredLinks = true;
     target.node.hasDeclaredLinks = true;
+    linksById.set(id, link);
     map.links.push(link);
   }
 
   const names = new Map<string, Entry[]>();
   const bySource = new Map<Entry, Reference[]>();
-  const linkIds = new Set<string>();
-  // Iteration includes newly discovered local Markdown documents and handles cycles.
+  const linksById = new Map<string, DeclaredLink>();
+  // Iteration includes newly discovered local sources and handles cycles.
   for (const entry of entries.values()) {
     const refs = references(sources.get(entry.node.source.path)!, entry.offset, input.agent === "claude-code");
     bySource.set(entry, refs);
@@ -363,6 +384,31 @@ export async function scan(body: unknown): Promise<ScanResult> {
     if (winners.length === 1) return winners[0];
   }
 
+  const commands = new Map<string, Entry[]>();
+  function addCommand(name: string, entry: Entry) {
+    const candidates = commands.get(name) ?? [];
+    candidates.push(entry);
+    commands.set(name, candidates);
+  }
+
+  if (input.agent === "claude-code") {
+    for (const entry of entries.values()) {
+      if (!entry.commandName || entry.rank === undefined) continue;
+      addCommand(entry.commandName, entry);
+      if (entry.node.name !== entry.commandName) addCommand(entry.node.name, entry);
+    }
+    for (const entry of entries.values()) {
+      if (!entry.commandName || !entry.commandPrefix) continue;
+      if (commands.get(entry.commandName)?.some((other) => other !== entry && other.commandName === entry.commandName)) {
+        addCommand(`${entry.commandPrefix}:${entry.commandName}`, entry);
+      }
+    }
+    for (const [command, candidates] of commands) {
+      const target = preferred(candidates);
+      if (target) (target.node.commands ??= []).push(command);
+    }
+  }
+
   for (const candidates of names.values()) {
     if (candidates.length < 2) continue;
     const winner = preferred(candidates);
@@ -375,7 +421,7 @@ export async function scan(body: unknown): Promise<ScanResult> {
   for (const [entry, refs] of bySource) {
     for (const ref of refs) {
       if (!ref.name) continue;
-      const candidates = names.get(ref.name) ?? [];
+      const candidates = (input.agent === "claude-code" ? commands : names).get(ref.name) ?? [];
       const target = preferred(candidates);
       if (target) connect(entry, target, ref);
       else issue(candidates.length ? `Skill reference “${ref.name}” is ambiguous at line ${ref.line}.`

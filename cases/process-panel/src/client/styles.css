@@ -106,6 +106,7 @@ input, select {
 .trace-issues { color: var(--muted); padding-left: 18px; }
 .trace-issues:empty { display: none; }
 .trace-sessions, .trace-selection, .trace-event-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.trace-event-actions-pair { display: flex; flex-wrap: wrap; gap: 6px; }
 .trace-sessions button { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; overflow-wrap: anywhere; }
 .trace-sessions button[aria-pressed="true"] { background: #f0ebfc; border-color: var(--accent); }
 .trace-comparison { margin-top: 14px; font-weight: 650; }

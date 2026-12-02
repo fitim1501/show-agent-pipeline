@@ -12,7 +12,7 @@ export interface SessionCatalog {
   issues: string[];
 }
 
-export interface TraceEvent {
+export interface ObservedEvent {
   line: number;
   label: string;
   detail?: string;
@@ -25,7 +25,7 @@ export interface TraceEvent {
 
 export interface ExecutionTrace {
   session: SavedSession;
-  events: TraceEvent[];
+  events: ObservedEvent[];
   issues: string[];
 }
 

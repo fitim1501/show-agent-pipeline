@@ -3,7 +3,7 @@ import { open, readdir, realpath } from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { Agent, InstructionMap } from "../shared/map.ts";
-import type { ExecutionTrace, SavedSession, TraceEvent } from "../shared/trace.ts";
+import type { ExecutionTrace, SavedSession, ObservedEvent } from "../shared/trace.ts";
 import { ApiError } from "./api-types.ts";
 import type { RegisterRoute } from "./api-types.ts";
 
@@ -151,7 +151,7 @@ async function catalog(map: InstructionMap): Promise<History> {
 }
 
 interface TraceAction {
-  event: TraceEvent;
+  event: ObservedEvent;
   kind?: "file" | "skill";
   path?: string;
   skill?: string;
@@ -161,7 +161,7 @@ interface TraceAction {
 interface ToolItem {
   id?: string;
   action?: TraceAction;
-  result?: TraceEvent;
+  result?: ObservedEvent;
   sourceUuid?: string;
 }
 
@@ -180,7 +180,7 @@ function decodeArguments(value: unknown) {
   try { return object(JSON.parse(string(value) ?? "")); } catch { return {}; }
 }
 
-function codexTool(payload: RecordData, base: Pick<TraceEvent, "timestamp" | "line">, cwd: string): ToolItem {
+function codexTool(payload: RecordData, base: Pick<ObservedEvent, "timestamp" | "line">, cwd: string): ToolItem {
   const id = string(payload.call_id);
   if (payload.type === "function_call_output" || payload.type === "custom_tool_call_output") {
     const output = string(payload.output)?.split(/^(?:Original token count:|Final output:|Output:)/m, 1)[0];
@@ -203,7 +203,7 @@ function claudeBlocks(data: RecordData) {
   return Array.isArray(content) ? content.map(object) : [];
 }
 
-function claudeTools(data: RecordData, base: Pick<TraceEvent, "timestamp" | "line">): ToolItem[] {
+function claudeTools(data: RecordData, base: Pick<ObservedEvent, "timestamp" | "line">): ToolItem[] {
   const tools: ToolItem[] = [];
   for (const block of claudeBlocks(data)) {
     if (data.type === "assistant" && block.type === "tool_use") {
@@ -226,7 +226,7 @@ function claudeTools(data: RecordData, base: Pick<TraceEvent, "timestamp" | "lin
 }
 
 function traceEvents(map: InstructionMap, session: SavedSession, rows: Row[]) {
-  const events: TraceEvent[] = [];
+  const events: ObservedEvent[] = [];
   const issues = new Set<string>();
   const requests = new Map<string, TraceAction | null>();
   let cwd = session.workingDirectory;
@@ -247,7 +247,7 @@ function traceEvents(map: InstructionMap, session: SavedSession, rows: Row[]) {
     (request.event.resultLines ??= []).push(result.line);
     if (result.outcome === "succeeded") {
       const matches = map.nodes.filter((node) => request.path ? pathKey(node.source.path) === pathKey(request.path) :
-        request.skill && node.kind === "skill" && node.name === request.skill);
+        request.skill && node.commands?.includes(request.skill.replace(/^\//, "")));
       request.event.outcome = "succeeded";
       if (request.kind === "file") request.event.label = "File read";
       if (request.kind === "skill") request.event.label = "Skill activation";

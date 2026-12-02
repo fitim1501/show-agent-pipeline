@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import type { Agent, DeclaredLink, InstructionMap, ScanSelection, SourceLocation } from "../shared/map.ts";
 import { post } from "./api.ts";
+import EvidenceOverlay from "./EvidenceOverlay.tsx";
 import Graph from "./Graph.tsx";
 import SuggestionPanel from "./SuggestionPanel.tsx";
 import TracePanel from "./TracePanel.tsx";
@@ -148,7 +149,7 @@ export default function App() {
                   <label>Search map<input type="search" value={search} placeholder="Name, origin, or path" onChange={(event) => setSearch(event.target.value)} /></label>
                   <label>Show<select value={filter} onChange={(event) => setFilter(event.target.value as Filter)}>
                     <option value="all">All sources</option><option value="instruction">Instructions</option>
-                    <option value="skill">Skills</option><option value="unlinked">Skills with no discovered links</option>
+                    <option value="skill">Skills</option><option value="unlinked">Skills with no Declared Links</option>
                   </select></label>
                 </div>
                 <div className="source-list">
@@ -173,14 +174,14 @@ export default function App() {
                   </div>
                   <h3>{node.name}</h3>
                   {node.description && <p>{node.description}</p>}
+                  {node.commands && <p>{node.commands.map((command) => <code key={command}>/{command} </code>)}</p>}
                   {node.precedence && <p>{node.precedence}</p>}
                     {node.scope && <p>{node.scope}</p>}
                   <code className="source-path">{node.source.path}</code>
                   <button className="secondary" onClick={() => void openSource(node.source)}>Open source</button>
                   {highlighted.includes(node.id) && <p><a href="#selected-node-trace">View matching trace evidence</a></p>}
                   <h4>Declared Links</h4>
-                  {node.kind === "skill" && !node.hasDeclaredLinks && <p>No discovered explicit links.</p>}
-                  {node.kind === "instruction" && !node.hasDeclaredLinks && <p>No Declared Links found.</p>}
+                  {!node.hasDeclaredLinks && <p>No Declared Links found.</p>}
                   <ul className="link-list">
                     {map.links.filter((link) => link.sourceId === node.id || link.targetId === node.id).map((link) => {
                       const outgoing = link.sourceId === node.id;
@@ -208,30 +209,20 @@ export default function App() {
         )}
       </main>
       {source && (
-        <div className="source-overlay">
-          <section className="source-dialog" aria-label="Source evidence" onKeyDown={(event) => {
-            if (event.key === "Escape") closeSource();
-          }}>
-            <header>
-              <div><h2>Source evidence</h2><code>{source.path}</code></div>
-              <button onClick={closeSource} className="secondary">Close source</button>
-            </header>
-            <div className="code-viewport">
-              {source.error && <p role="alert">{source.error}</p>}
-              {source.text === undefined && !source.error && <p role="status">Opening source…</p>}
-              {source.text?.split(/\r?\n/).map((line, index) => {
-                const current = index + 1 === source.line;
-                return (
-                  <div key={index} ref={current ? focusedLine : undefined} tabIndex={current ? -1 : undefined}
-                    className={`code-line${current ? " is-current" : ""}`}>
-                    <span aria-hidden="true">{index + 1}</span><code>{line || " "}</code>
-                    {current && <strong>Line {source.line}</strong>}
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-        </div>
+        <EvidenceOverlay title="Source evidence" path={source.path} closeLabel="Close source" onClose={closeSource}>
+          {source.error && <p role="alert">{source.error}</p>}
+          {source.text === undefined && !source.error && <p role="status">Opening source…</p>}
+          {source.text?.split(/\r?\n/).map((line, index) => {
+            const current = index + 1 === source.line;
+            return (
+              <div key={index} ref={current ? focusedLine : undefined} tabIndex={current ? -1 : undefined}
+                className={`code-line${current ? " is-current" : ""}`}>
+                <span aria-hidden="true">{index + 1}</span><code>{line || " "}</code>
+                {current && <strong>Line {source.line}</strong>}
+              </div>
+            );
+          })}
+        </EvidenceOverlay>
       )}
     </>
   );
