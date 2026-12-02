@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import { ApiError } from "./api-types.ts";
 import type { RegisterRoute } from "./api-types.ts";
 import { scan } from "./scan.ts";
+import { registerSuggestions } from "./suggestions.ts";
 import { registerTrace } from "./trace.ts";
 
 const port = Number(process.env.PROCESS_PANEL_PORT ?? 4173);
@@ -35,6 +36,7 @@ register("source", ({ body, map }) => {
   return { text };
 });
 registerTrace(register);
+registerSuggestions(register);
 
 async function readJson(request: IncomingMessage): Promise<unknown> {
   if (request.headers["content-type"]?.split(";")[0].trim().toLowerCase() !== "application/json") {

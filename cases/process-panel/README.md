@@ -17,6 +17,18 @@ Open the address printed by the server. The default is `http://127.0.0.1:4173`. 
 
 Enter an absolute repository path and select Codex or Claude Code. Leave **Working directory** blank to scan from the repository root, or enter a relative or absolute path within that repository. Scan the repository, then use the search, filters and graph controls to navigate the Instruction Map. Select a source or Declared Link to inspect its Markdown and line. Use **Rescan repository** after changing files.
 
+## Skill suggestions
+
+To enable OpenAI skill suggestions, set the API key in the PowerShell session that runs the server. The following command prompts for the key without displaying it. The model setting is optional and defaults to `gpt-4o-mini`. Select a model that supports Structured Outputs.
+
+```powershell
+$env:OPENAI_API_KEY = [System.Net.NetworkCredential]::new('', (Read-Host 'OpenAI API key' -AsSecureString)).Password
+$env:PROCESS_PANEL_OPENAI_MODEL = 'gpt-4o-mini'
+npm start
+```
+
+After scanning, open **Suggest skills**, enter a task, and select **Preview request**. Review the task and skill descriptions and select **Confirm and send to OpenAI**. The server sends the previewed text with request-specific identifiers for matching skills. Source names, origins, paths, and file bodies stay in Process Panel. The suggestion panel displays rationale, uncertainty, and local source context for recommendations and Inferred Links. Select a skill there to inspect it on the Instruction Map. Map and session inspection are available without an API key.
+
 ## Scan coverage
 
 - Codex discovery includes `AGENTS.override.md`, `AGENTS.md`, configured fallback filenames, and `.agents/skills/` from the repository root to the working directory. It also checks Codex home for user instructions and `~/.agents/skills/` for user skills. `CODEX_HOME` can override the Codex home directory. Same-name skills remain separate.

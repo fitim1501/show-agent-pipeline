@@ -3,6 +3,7 @@ import type { FormEvent } from "react";
 import type { Agent, DeclaredLink, InstructionMap, ScanSelection, SourceLocation } from "../shared/map.ts";
 import { post } from "./api.ts";
 import Graph from "./Graph.tsx";
+import SuggestionPanel from "./SuggestionPanel.tsx";
 import TracePanel from "./TracePanel.tsx";
 
 type Filter = "all" | "instruction" | "skill" | "unlinked";
@@ -21,6 +22,7 @@ export default function App() {
   const [showIssues, setShowIssues] = useState(false);
   const focusedLine = useRef<HTMLDivElement>(null);
   const sourceRequest = useRef(0);
+  const mapLayout = useRef<HTMLDivElement>(null);
 
   const nodeById = useMemo(() => new Map(map?.nodes.map((node) => [node.id, node])), [map]);
   const node = selected ? nodeById.get(selected) : undefined;
@@ -86,6 +88,13 @@ export default function App() {
     void openSource(link.source);
   }
 
+  function showNodeOnMap(id: string) {
+    setSearch("");
+    setFilter("all");
+    selectNode(id);
+    mapLayout.current?.scrollIntoView({ block: "nearest" });
+  }
+
   return (
     <>
       <header className="topbar"><h1>Process Panel</h1></header>
@@ -132,7 +141,8 @@ export default function App() {
                 {map.issues.map(({ message, path }, index) => <li key={index}>{message}{path && <code>{path}</code>}</li>)}
               </ul>
             )}
-            <div className="map-layout">
+            <SuggestionPanel key={map.scanId} map={map} nodeById={nodeById} showSkill={showNodeOnMap} />
+            <div className="map-layout" ref={mapLayout}>
               <aside className="map-sidebar" aria-label="Map search and filters">
                 <div className="search-tools">
                   <label>Search map<input type="search" value={search} placeholder="Name, origin, or path" onChange={(event) => setSearch(event.target.value)} /></label>
@@ -167,6 +177,7 @@ export default function App() {
                     {node.scope && <p>{node.scope}</p>}
                   <code className="source-path">{node.source.path}</code>
                   <button className="secondary" onClick={() => void openSource(node.source)}>Open source</button>
+                  {highlighted.includes(node.id) && <p><a href="#selected-node-trace">View matching trace evidence</a></p>}
                   <h4>Declared Links</h4>
                   {node.kind === "skill" && !node.hasDeclaredLinks && <p>No discovered explicit links.</p>}
                   {node.kind === "instruction" && !node.hasDeclaredLinks && <p>No Declared Links found.</p>}
@@ -187,7 +198,7 @@ export default function App() {
               )}
             </div>
           </section>
-          <TracePanel key={map.scanId} map={map} selectNode={selectNode} highlightNodes={highlightNodes} selectedNodeId={selected} />
+          <TracePanel key={map.scanId} map={map} selectNode={showNodeOnMap} highlightNodes={highlightNodes} selectedNodeId={selected} />
         </>
         ) : (
           <section className="empty-map">

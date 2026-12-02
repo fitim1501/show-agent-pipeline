@@ -1,0 +1,115 @@
+.suggestion-panel {
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--border);
+}
+
+.suggestion-body {
+  max-width: 850px;
+  padding-top: 10px;
+}
+
+.suggestion-form, .suggestion-preview, .suggestion-results {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  font-size: 14px;
+}
+
+.suggestion-form label, .suggestion-descriptions, .suggestion-results ul {
+  width: 100%;
+}
+
+.suggestion-form textarea {
+  width: 100%;
+  resize: vertical;
+  font: inherit;
+  font-weight: 400;
+  padding: 8px 10px;
+  border: 1px solid #dcd7e7;
+  border-radius: 7px;
+  color: inherit;
+}
+
+.suggestion-form textarea:focus-visible, .suggestion-descriptions:focus-visible {
+  outline: 2px solid #795fdb;
+  outline-offset: 2px;
+}
+
+.suggestion-preview h4, .suggestion-results h4 {
+  margin-top: 4px;
+}
+
+.preview-text, .suggestion-results p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.suggestion-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.suggestion-descriptions, .suggestion-results ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.suggestion-descriptions {
+  max-height: 205px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+}
+
+.suggestion-descriptions li {
+  padding: 8px 10px;
+}
+
+.suggestion-descriptions li + li {
+  border-top: 1px solid var(--border);
+}
+
+.suggestion-results {
+  margin-top: 16px;
+}
+
+.suggestion-results ul {
+  display: grid;
+  gap: 8px;
+}
+
+.suggestion-results li {
+  display: grid;
+  gap: 7px;
+  padding: 10px 12px;
+  border: 1px dashed #ae8441;
+  border-radius: 7px;
+  background: #fffbf2;
+}
+
+.suggestion-source {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 9px;
+  align-items: start;
+  min-width: 0;
+}
+
+.suggestion-source button {
+  min-height: 29px;
+  height: auto;
+  overflow-wrap: anywhere;
+}
+
+.suggestion-source small, .suggestion-source code {
+  display: block;
+  color: var(--muted);
+}
+
+.inferred-endpoints {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 7px 10px;
+}

@@ -84,7 +84,7 @@ export default function TracePanel({ map, selectNode, highlightNodes, selectedNo
         {trace.issues.length > 0 && <ul className="trace-issues" aria-label="Trace coverage">
           {trace.issues.map((issue) => <li key={issue}>{issue}</li>)}
         </ul>}
-        {selectedEvents.length > 0 && <section aria-label="Selected node trace evidence" className="trace-selection">
+        {selectedEvents.length > 0 && <section id="selected-node-trace" aria-label="Selected node trace evidence" className="trace-selection">
           <h3>{nameOf(selectedNodeId!)}</h3>
           {selectedEvents.map((event, index) => <button className="secondary" key={`${event.line}-${index}`} disabled={busy}
             onClick={() => void openEvidence(event.line)}>{event.label} · Line {event.line}</button>)}
