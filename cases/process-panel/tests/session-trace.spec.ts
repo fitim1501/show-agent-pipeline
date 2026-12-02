@@ -31,6 +31,9 @@ test("a saved Codex session links an observed file read to the current map", asy
     await panel.getByRole("button", { name: "Load saved sessions" }).click();
     await panel.getByRole("button", { name: /codex-trace-sample/ }).click();
     await expect(panel.getByText("Compared with the current Instruction Map.")).toBeVisible();
+    await expect(page.getByLabel("Inspect grilling in the map (observed in session)")).toBeVisible();
+    const events = panel.getByRole("list", { name: "Observed Events" });
+    await expect(events.getByRole("listitem").locator("strong")).toHaveText(["Turn started", "File read", "Tool result", "Turn completed"]);
     const read = panel.getByRole("listitem").filter({ hasText: "File read" });
     await expect(read).toContainText("grilling");
     await read.getByRole("button", { name: "Open evidence at line 3" }).click();

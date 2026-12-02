@@ -183,8 +183,8 @@ function decodeArguments(value: unknown) {
 function codexTool(payload: RecordData, base: Pick<TraceEvent, "timestamp" | "line">, cwd: string): ToolItem {
   const id = string(payload.call_id);
   if (payload.type === "function_call_output" || payload.type === "custom_tool_call_output") {
-    const output = string(payload.output);
-    const status = /^Process exited with code (\d+)(?:\r?\n|$)/m.exec(output ?? "")?.[1];
+    const output = string(payload.output)?.split(/^(?:Original token count:|Final output:|Output:)/m, 1)[0];
+    const status = /^(?:Wall time:[^\r\n]*\r?\n)Process exited with code (\d+)(?:\r?\n|$)/m.exec(output ?? "")?.[1];
     const outcome = payload.success === false || (status && status !== "0") ? "failed" :
       payload.success === true || status === "0" ? "succeeded" : "unknown";
     return { id, result: { ...base, label: "Tool result", outcome } };

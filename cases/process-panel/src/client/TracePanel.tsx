@@ -55,8 +55,9 @@ export default function TracePanel({ map, selectNode, highlightNodes, selectedNo
   const observedIds = new Set(trace?.events.flatMap((event) => event.nodeIds ?? []));
   const selectedEvents = selectedNodeId ? trace?.events.filter((event) => event.nodeIds?.includes(selectedNodeId)) ?? [] : [];
   const nameOf = (id: string) => map.nodes.find((node) => node.id === id)?.name ?? id;
-  const comparedLinks = trace ? map.links.filter((link) => observedIds.has(link.sourceId) ||
-    observedIds.has(link.targetId) || map.links.some((other) => other.sourceId === link.sourceId && observedIds.has(other.targetId))) : [];
+  const relatedSources = new Set(map.links.filter((link) => observedIds.has(link.targetId)).map((link) => link.sourceId));
+  const comparedLinks = trace ? map.links.filter((link) =>
+    link.sourceId === selectedNodeId || observedIds.has(link.sourceId) || relatedSources.has(link.sourceId)) : [];
 
   return (
     <section className="trace-panel" aria-label="Execution Trace">
@@ -130,7 +131,7 @@ export default function TracePanel({ map, selectNode, highlightNodes, selectedNo
             <div className="code-line is-current"><span aria-hidden="true">{evidence.line}</span>
               <code>{evidence.record}</code><strong>Line {evidence.line}</strong>
             </div>
-            {evidence.truncated && <p>Record preview shortened to 64 KiB of text.</p>}
+            {evidence.truncated && <p>This record is too long to preview in full.</p>}
           </div>
         </section>
       </div>}

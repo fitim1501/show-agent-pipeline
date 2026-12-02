@@ -31,6 +31,7 @@ export default function Graph({ nodes, links, selected, highlighted, selectNode,
   const skills = nodes.filter((node) => node.kind === "skill");
   const rows = Math.min(8, Math.ceil(Math.sqrt(skills.length)));
   const flowNodes = [...instructions, ...skills].map<FlowNode>((node, index) => {
+    const observed = highlighted.includes(node.id);
     const position = index < instructions.length
       ? { x: 0, y: index * 94 }
       : { x: (instructions.length ? 274 : 0) + Math.floor((index - instructions.length) / rows) * 274,
@@ -38,12 +39,12 @@ export default function Graph({ nodes, links, selected, highlighted, selectNode,
     return {
       id: node.id,
       type: "source",
-      data: { name: node.name, kind: node.kind, origin: node.origin, highlighted: highlighted.includes(node.id) },
+      data: { name: node.name, kind: node.kind, origin: node.origin, highlighted: observed },
       position,
       width: 212,
       height: 62,
       selected: selected === node.id,
-      ariaLabel: `Inspect ${node.name} in the map`,
+      ariaLabel: `Inspect ${node.name} in the map${observed ? " (observed in session)" : ""}`,
     };
   });
   const flowEdges = links.map<Edge>((link) => {
